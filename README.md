@@ -17,13 +17,32 @@ You can also use the `dist/` directory from this repository: extract it and doub
 - **DeepSeek-only tools are opt-in**: `deepseek_web_search` / `deepseek_read_url` are only sent when Smart Search is enabled, so gateways never forward tools the upstream model cannot use.
 - **Self-hosted gateway verified**: default endpoint, model list, message format, and the required `max_tokens` were tested with a self-hosted Anthropic-compatible gateway, including SSE streaming and base64 image input.
 
+### Self-hosted gateway example
+
+In Settings:
+
+| Field | Value |
+| --- | --- |
+| API endpoint | `https://gateway.example.com/v1` (replace with your gateway) |
+| API key | Your gateway API key |
+| Model | Fetch models or type a name, e.g. `deepseek-flash` |
+| Max output tokens | Default `8192`; some gateways require it. `0` leaves it to the server |
+
+When opened via `file://`, the browser sends `Origin: null`; the gateway must allow CORS (for example `access-control-allow-origin: *`).
+
+## Known limitations
+
+- Only the Anthropic-compatible Messages API is supported; OpenAI `/v1/chat/completions` and `/v1/responses` are not.
+- Only image attachments are supported. PDF, Word, spreadsheet, and other document attachments are unavailable.
+- Deep thinking, smart search, link reading, voice features, and automatic titles depend on server-side extension endpoints and may be unsupported by self-hosted gateways.
+
 ## Getting started
 
 Install Node.js 22.12+ and pnpm, then run:
 
 ```sh
-git clone https://github.com/deepseek-ai/chat-demo.git
-cd chat-demo
+git clone https://github.com/DonEthan/anyapi-chat.git
+cd anyapi-chat
 pnpm install
 pnpm dev
 ```
@@ -42,9 +61,11 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 
 - Multiple conversations with automatic titles, renaming, and deletion; edit prompts, regenerate replies, and switch between message branches.
 - Streaming replies, deep thinking, smart search, link reading, and source citations; stop generation or continue eligible replies.
-- Upload, paste, or drag and drop attachments; use voice input and read replies aloud. A live audio spectrum appears in the first row of the input area while recording on mobile.
+- Image upload, paste, and drag and drop; voice input and read-aloud playback. A live audio spectrum appears in the first row of the input area while recording on mobile.
 - Markdown, syntax highlighting, KaTeX math, and Mermaid diagrams.
 - Simplified Chinese and English, light and dark themes, mobile layouts, location settings, and chat history import and export.
+
+Deep thinking, smart search, link reading, voice features, and automatic titles depend on server-side extension endpoints and may be unavailable on self-hosted gateways. See "Known limitations".
 
 ## Data and storage
 
@@ -52,7 +73,7 @@ Your API key and settings are stored in the browser's localStorage. Conversation
 
 History import and export in Settings use ZIP archives. After confirmation and successful validation, importing replaces all local conversations and attachments. Exports include conversations and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
 
-Settings → Data → Delete all chats clears all local conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved; files already uploaded to the API service are not deleted.
+Settings → Data → Delete all chats clears all local conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved. Images in this fork are sent inline as base64, so no files are uploaded to the API service.
 
 ## Development
 
@@ -64,9 +85,9 @@ Settings → Data → Delete all chats clears all local conversations, original 
 | `pnpm lint`   | Lint with oxlint             |
 | `pnpm format` | Format with oxfmt            |
 
-[rspack.config.ts](rspack.config.ts) uses `https://api.deepseek.com` by default. Use `createConfig({ apiOrigin, devServer })` to customize the API origin and development server proxy.
+The API endpoint is no longer a build-time setting; it is read at runtime from Settings. [rspack.config.ts](rspack.config.ts) only keeps build and dev-server options (`createConfig({ devServer })`).
 
-Chat uses `deepseek-flash` by default through Anthropic-compatible Messages / Files APIs. Speech features use ASR / TTS endpoints. Requests include extensions for search, link reading, titles, and `latest_reminder`, so the configured service must support the corresponding capabilities. Supported attachment formats are determined by server-side validation.
+Chat requests use the Anthropic-compatible Messages API (`POST {origin}/messages`), and the model name comes from Settings. Images are sent inline as base64; the Files API is not called. Speech ASR/TTS, search, link reading, automatic titles, and `latest_reminder` depend on server-side support and may be unavailable on self-hosted gateways.
 
 ```text
 src/

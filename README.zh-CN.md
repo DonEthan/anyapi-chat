@@ -30,13 +30,19 @@
 
 直接用 `file://` 打开时，浏览器会以 `Origin: null` 发起请求，需要网关允许跨域（例如返回 `access-control-allow-origin: *`）。
 
+## 已知限制
+
+- 仅支持 Anthropic 兼容的 Messages API，不支持 OpenAI 的 `/v1/chat/completions` 或 `/v1/responses`。
+- 仅支持图片附件，PDF、Word、表格等文档附件不可用。
+- 深度思考、智能搜索、链接阅读、语音输入与朗读、自动标题等能力依赖服务端的扩展接口，自建网关可能不支持。
+
 ## 运行
 
 准备 Node.js 22.12+ 和 pnpm：
 
 ```sh
-git clone https://github.com/deepseek-ai/chat-demo.git
-cd chat-demo
+git clone https://github.com/DonEthan/anyapi-chat.git
+cd anyapi-chat
 pnpm install
 pnpm dev
 ```
@@ -55,9 +61,11 @@ pnpm build
 
 - 多会话、自动标题、重命名与删除；编辑提问、重新生成和切换消息分支。
 - 流式回答、深度思考、智能搜索、链接阅读与来源引用；支持停止和符合条件的继续生成。
-- 附件上传、粘贴与拖拽，语音输入和回复朗读；移动端录音时输入框首行显示实时频谱。
+- 图片上传、粘贴与拖拽；语音输入和回复朗读；移动端录音时输入框首行显示实时频谱。
 - Markdown、代码高亮、KaTeX 公式和 Mermaid 图表。
 - 简体中文与英文、浅色与深色主题、移动端布局、位置设置、历史导入导出。
+
+深度思考、智能搜索、链接阅读、语音输入与朗读、自动标题等依赖服务端的扩展接口，在自建网关上不一定可用，详见「已知限制」。
 
 ## 数据
 
@@ -65,7 +73,7 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 
 设置中的历史导入导出使用 ZIP 格式。导入会在确认并校验成功后替换全部本地会话和附件；导出包含会话与本地可用的图片原件，不包含 API Key、设置或非图片附件原件。格式与保留范围见[历史导入导出](src/services/chat/history/README.md)。
 
-设置 → 数据管理 → 删除所有对话，会在确认后清空全部本地会话、附件原件和未发送的草稿，停止正在生成的回复并回到新对话。API Key 和其他设置保留，已上传到 API 服务的文件不受影响。
+设置 → 数据管理 → 删除所有对话，会在确认后清空全部本地会话、附件原件和未发送的草稿，停止正在生成的回复并回到新对话。API Key 和其他设置保留；本 fork 的图片以 base64 内联发送，不会向服务端上传文件。
 
 ## 开发
 
@@ -77,9 +85,9 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 | `pnpm lint`   | oxlint 检查         |
 | `pnpm format` | oxfmt 格式化        |
 
-[rspack.config.ts](rspack.config.ts) 默认连接 `https://api.deepseek.com`。`createConfig({ apiOrigin, devServer })` 支持自定义 API 地址和开发服务器代理。
+API 地址不再由构建配置决定，而是运行时从设置读取；[rspack.config.ts](rspack.config.ts) 只保留构建与开发服务器选项（`createConfig({ devServer })`）。
 
-聊天默认使用 `deepseek-flash`，通过 Anthropic 兼容的 Messages / Files API 通信；语音使用 ASR / TTS 接口。请求使用搜索、链接阅读、标题和 `latest_reminder` 等扩展，接入服务需支持相应能力。附件实际支持的格式以服务端校验为准。
+聊天通过 Anthropic 兼容的 Messages API（`POST {origin}/messages`）通信，模型名由设置决定；图片以 base64 内联发送，不再调用 Files API。语音 ASR / TTS、搜索、链接阅读、自动标题和 `latest_reminder` 等扩展能力是否可用取决于服务端实现。
 
 ```text
 src/
