@@ -1,10 +1,21 @@
-# chat-demo
+# anyapi-chat
+
+> **This is a fork of [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo) (`DonEthan/anyapi-chat`).**
+> The original UI and interactions are kept intact, but the hard-coded DeepSeek endpoint is now **configurable in Settings**, and the app works with self-hosted Anthropic-compatible gateways. See "Changes from upstream" below.
 
 English | [简体中文](README.zh-CN.md)
 
-A static chat demo powered by the DeepSeek API. No application backend is required: the browser connects directly to the configured API service.
+No application backend is required: the browser talks directly to the Anthropic-compatible API service you configure in Settings.
 
-You can [try the app online](https://deepseek-ai.github.io/chat-demo/) or download the archive from [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases), extract it, and double-click `index.html` to use it locally without installation or a build. Enter your API key in Settings before your first chat.
+You can also use the `dist/` directory from this repository: extract it and double-click `index.html`. Enter the **API endpoint**, **API key**, and **model** in Settings before your first chat.
+
+## Changes from upstream
+
+- **Runtime API endpoint**: a new "Endpoint and model" section in Settings. Enter the base URL up to the version prefix; chat requests go to `${origin}/messages`. Default: `https://api.deepseek.com/anthropic/v1`.
+- **Configurable model**: the model name is no longer hard-coded to `deepseek-flash`. Type any model the upstream supports, or use "Fetch models" to read `${origin}/models`.
+- **Attachments sent inline**: the Files API is no longer used. Images are resized and sent as base64 with the message (12 MB limit after encoding). Only image attachments are supported in this fork.
+- **DeepSeek-only tools are opt-in**: `deepseek_web_search` / `deepseek_read_url` are only sent when Smart Search is enabled, so gateways never forward tools the upstream model cannot use.
+- **Self-hosted gateway verified**: default endpoint, model list, message format, and the required `max_tokens` were tested with a self-hosted Anthropic-compatible gateway, including SSE streaming and base64 image input.
 
 ## Getting started
 

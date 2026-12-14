@@ -4,7 +4,8 @@
  * 声明 deepseek_web_search / deepseek_read_url 或设置 safety_check.level 为 high 时进入扩展模式。
  */
 
-export type ChatModel = 'deepseek-flash' | 'deepseek-v4-pro'
+/** 模型名不再限定：DeepSeek 自带 deepseek-flash 等，自建网关可填任意上游模型 */
+export type ChatModel = string
 
 // ---------- 响应：内容块 ----------
 
@@ -131,7 +132,8 @@ export type TextBlockParam = { type: 'text'; text: string }
  */
 export type FileBlockParam = {
   type: 'image' | 'document'
-  source: { type: 'file'; file_id: string }
+  /** file：引用 Files API 上传的文件；base64：把图片内容直接内联进请求 */
+  source: { type: 'file'; file_id: string } | { type: 'base64'; media_type: string; data: string }
 }
 
 /** 接口接受的调用块；历史只回传 kind 为 read_link 的调用 */
@@ -175,9 +177,12 @@ export type DeepseekReadUrlTool = {
 export type CreateMessageRequest = {
   model: ChatModel
   system: string
+  /** 最大输出 tokens；省略时由服务端决定 */
+  max_tokens?: number
   messages: MessageParam[]
   thinking: { type: 'enabled' | 'disabled' }
-  tools: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
+  /** DeepSeek 专有工具；自建网关不支持下发，开启智能搜索时才携带 */
+  tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
   safety_check: { level: 'high' }
   title?: { enabled: boolean }
 }

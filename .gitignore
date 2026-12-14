@@ -1,7 +1,5 @@
 node_modules/
-dist/
 build/
-.pnpm-store/
 .cache/
 *.log
 .DS_Store
@@ -9,3 +7,10 @@ build/
 .env.*
 !.env.example
 tmp/
+
+# 本地 pnpm store 与验证用的浏览器缓存
+.pnpm-store/
+.pw-browsers/
+
+# 本 fork：dist/ 随仓库发布，便于直接下载双击运行（上游忽略此目录）
+anyapi-chat-dist.zip

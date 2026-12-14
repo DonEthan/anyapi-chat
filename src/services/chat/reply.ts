@@ -15,21 +15,45 @@ import type {
   UserMessage,
 } from './types.js'
 
+/** 把 `data:image/png;base64,xxx` 拆成媒体类型与 base64 数据 */
+const parseDataUrl = (url: string) => {
+  const comma = url.indexOf(',')
+  if (!url.startsWith('data:') || comma < 0) {
+    return null
+  }
+  const header = url.slice(5, comma)
+  const base64 = header.endsWith(';base64')
+  if (!base64) {
+    return null
+  }
+  return { mediaType: header.slice(0, -';base64'.length) || 'image/png', data: url.slice(comma + 1) }
+}
+
 /**
- * 文件按 Files API 的 file_id（附件的 serverId）引用：图片用 image 块，其余用 document 块。
+ * 图片优先按内联 base64 发送（serverId 为 data: URL 时），其余按 Files API 的 file_id 引用。
  * 发送前 streamReply 会先补齐 serverId；仍为 null 的是本地没有原件的附件，不进入请求。
  */
 const toFileBlocks = (files: FileAttachment[]): FileBlockParam[] =>
-  files.flatMap(({ serverId, isImage }) =>
-    serverId
-      ? [
-          {
-            type: isImage ? 'image' : 'document',
-            source: { type: 'file', file_id: serverId },
-          },
-        ]
-      : []
-  )
+  files.flatMap(({ serverId, isImage }): FileBlockParam[] => {
+    if (!serverId) {
+      return []
+    }
+    const inline = isImage ? parseDataUrl(serverId) : null
+    if (inline) {
+      return [
+        {
+          type: 'image',
+          source: { type: 'base64', media_type: inline.mediaType, data: inline.data },
+        },
+      ]
+    }
+    return [
+      {
+        type: isImage ? 'image' : 'document',
+        source: { type: 'file', file_id: serverId },
+      },
+    ]
+  })
 
 const toReplyBlock = (block: OutputBlockStart, now: number): ReplyBlock | null => {
   switch (block.type) {

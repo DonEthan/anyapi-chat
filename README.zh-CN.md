@@ -1,10 +1,34 @@
-# chat-demo
+# anyapi-chat
+
+> **这是 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo) 的 fork（`DonEthan/anyapi-chat`）。**
+> 在保留原版全部界面与交互的前提下，把写死的 DeepSeek 接口地址改成**可在设置里自由填写**，并补齐了对自建 Anthropic 兼容网关的适配。改动清单见下方「相对上游的改动」。
 
 [English](README.md) | 简体中文
 
-基于 DeepSeek API 的静态聊天示例。无需应用后端，浏览器直接请求配置的 API 服务。
+无需应用后端，浏览器直接请求你在设置里填写的 Anthropic 兼容 API 服务。
 
-点击 [在线体验](https://deepseek-ai.github.io/chat-demo/) 即可使用，也可以前往 [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases) 下载压缩包，解压后双击 `index.html` 在本地使用，无需安装或构建。首次使用时，请在设置中填写 API Key。
+也可以下载本仓库的 `dist/` 目录，解压后双击 `index.html` 在本地使用，无需安装或构建。首次使用时，请在设置里填写 **API 地址**、**API Key** 和**模型名**。
+
+## 相对上游的改动
+
+- **运行时 API 地址**：新增「接口地址与模型」设置项。基址填到版本前缀为止，聊天请求拼成 `${origin}/messages`。默认 `https://api.deepseek.com/anthropic/v1`。
+- **模型可选**：模型名不再写死为 `deepseek-flash`，可手动填写，也可点「获取模型列表」从 `${origin}/models` 读取。
+- **附件改为内联图片**：不再依赖 Files API，图片压缩后以 base64 直接随消息发送（上限 12 MB）。这意味着只支持图片附件，文档类附件在本 fork 中不可用。
+- **DeepSeek 专有工具改为按需下发**：未开启「智能搜索」时不再携带 `deepseek_web_search` / `deepseek_read_url`，避免网关把请求转发给不支持这些工具的上游时出错。
+- **兼容自建网关**：默认地址、模型列表、消息格式、必填的 `max_tokens` 均已在自建 Anthropic 兼容网关上实测通过（含 SSE 流式与 base64 图片输入）。
+
+### 自建 Anthropic 兼容网关配置示例
+
+设置里填：
+
+| 字段 | 值 |
+| --- | --- |
+| API 地址 | `https://gateway.example.com/v1`（换成你自己的网关地址） |
+| API Key | 你的网关 API Key |
+| 模型 | 点「获取模型列表」后选择，例如 `deepseek-flash` |
+| 最大输出 tokens | 默认 `8192`；部分自建网关要求该字段必填，填 0 表示交给服务端 |
+
+直接用 `file://` 打开时，浏览器会以 `Origin: null` 发起请求，需要网关允许跨域（例如返回 `access-control-allow-origin: *`）。
 
 ## 运行
 

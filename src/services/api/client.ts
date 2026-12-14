@@ -1,21 +1,21 @@
+import { getApiOrigin } from '../settings.js'
 import { translate, type TranslationMessage } from '../../i18n/index.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
-import type {
-  ApiErrorBody,
-  CreateMessageRequest,
-  FileObject,
-  FilePurpose,
-  MessageStreamEvent,
-} from './types.js'
+import type { ApiErrorBody, CreateMessageRequest, MessageStreamEvent } from './types.js'
 
-/** 构建期 API 地址，默认 https://api.deepseek.com；本地开发支持开发服务器代理 */
-export const API_ORIGIN = __API_ORIGIN__
-/** Anthropic 兼容接口的前缀 */
-const ANTHROPIC_BASE_URL = `${API_ORIGIN}/anthropic/v1`
-/** 引用 Files API 上传的图片、调用 Anthropic 兼容 Files API 时必须携带 */
-const FILES_BETA = 'files-api-2025-04-14'
+/**
+ * 接口基址在设置里配置（含版本前缀），默认 https://api.deepseek.com/anthropic/v1。
+ * 请求发起时读取，改设置后无需刷新页面。
+ */
+const apiOrigin = (): string => getApiOrigin()
+/** 兼容写法：部分调用方仍按 `${API_ORIGIN}/files` 拼接 */
+export const API_ORIGIN = apiOrigin
+
+/** 图片内联进请求，不经过任何文件上传接口；体积上限按 base64 后估算 */
+const INLINE_IMAGE_MAX_BYTES = 12 * 1024 * 1024
+
 
 export type ApiErrorKind =
   /** 非 2xx 响应 */
@@ -83,63 +83,76 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
   return response
 }
 
-const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string> => ({
+const anthropicHeaders = (apiKey: string): Record<string, string> => ({
   // DeepSeek 兼容接口的鉴权方式，也可使用 Authorization: Bearer。
   'x-api-key': apiKey,
-  // Files API 和通过 file_id 引用图片时必传；纯文本聊天无需携带。
-  ...(beta ? { 'anthropic-beta': FILES_BETA } : {}),
 })
 
-/** 用 GET /models 校验 API Key（不产生费用） */
+/** 用 GET /models 校验 API Key（不产生费用）；基址需指向带版本前缀的端点 */
 export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promise<void> => {
-  await request(`${API_ORIGIN}/models`, {
+  await request(`${apiOrigin()}/models`, {
     method: 'GET',
     headers: { Authorization: `Bearer ${apiKey}` },
     signal,
   })
 }
 
-/**
- * POST /anthropic/v1/files 上传附件（不设过期时间，会话里的历史附件一直可用）。
- * purpose 为 null 时不传该字段（图片）；purpose 必须排在 file 之前。
- */
-export const uploadFile = async (
-  apiKey: string,
-  file: File,
-  purpose: FilePurpose | null,
-  signal?: AbortSignal
-): Promise<FileObject> => {
-  const form = new FormData()
-  if (purpose) {
-    form.append('purpose', purpose)
-  }
-  form.append('file', purpose === null ? await resizeUploadImage(file, signal) : file)
-  const response = await request(`${ANTHROPIC_BASE_URL}/files`, {
-    method: 'POST',
-    headers: anthropicHeaders(apiKey, true),
-    body: form,
+/** GET /models 返回的模型列表，用于设置里选择模型 */
+export const fetchModels = async (apiKey: string, signal?: AbortSignal): Promise<string[]> => {
+  const response = await request(`${apiOrigin()}/models`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${apiKey}` },
     signal,
   })
-  return (await response.json()) as FileObject
-}
-
-/** DELETE /anthropic/v1/files/{file_id} */
-export const deleteFile = async (apiKey: string, fileId: string): Promise<void> => {
-  await request(`${ANTHROPIC_BASE_URL}/files/${encodeURIComponent(fileId)}`, {
-    method: 'DELETE',
-    headers: anthropicHeaders(apiKey, true),
-  })
-}
-
-const hasFile = (body: CreateMessageRequest) =>
-  body.messages.some(
-    (message) =>
-      typeof message.content !== 'string' &&
-      message.content.some((block) => block.type === 'image' || block.type === 'document')
+  const body: unknown = await response.json()
+  const list = (body as { data?: unknown }).data
+  if (!Array.isArray(list)) {
+    return []
+  }
+  return list.flatMap((item) =>
+    typeof item === 'object' && item !== null && typeof (item as { id?: unknown }).id === 'string'
+      ? [(item as { id: string }).id]
+      : []
   )
+}
+
+const base64FromBlob = async (blob: Blob): Promise<string> => {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  // 分块拼接，避免大图一次性展开成超长字符串参数
+  const chunks: string[] = []
+  const chunkSize = 0x8000
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)))
+  }
+  return btoa(chunks.join(''))
+}
 
 /**
- * POST /anthropic/v1/messages（stream: true），逐个产出流式事件，收到 message_stop 时结束。
+ * 附件不再经过服务端文件接口，直接转成 `data:` URL 内联进请求。
+ * 返回值放在附件的 serverId 字段里，toFileBlocks 识别到 `data:` 前缀时改用 base64 图片块。
+ */
+export const uploadFile = async (
+  _apiKey: string,
+  file: File,
+  _purpose: unknown,
+  signal?: AbortSignal
+): Promise<{ id: string }> => {
+  if (!file.type.startsWith('image/')) {
+    throw new ApiError('network', translate('uploadImageOnly'))
+  }
+  const image = await resizeUploadImage(file, signal)
+  if (image.size > INLINE_IMAGE_MAX_BYTES) {
+    throw new ApiError('network', translate('uploadImageTooLarge'))
+  }
+  const data = await base64FromBlob(image)
+  if (signal?.aborted) {
+    throw new Error('aborted')
+  }
+  return { id: `data:${image.type || 'image/png'};base64,${data}` }
+}
+
+/**
+ * POST {apiOrigin}/messages（stream: true），逐个产出流式事件，收到 message_stop 时结束。
  * ping、保活注释与无法解析的内容不产出；中止请求时抛出 signal 的 AbortError。
  */
 export async function* streamMessage(
@@ -147,10 +160,10 @@ export async function* streamMessage(
   body: CreateMessageRequest,
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
-  const response = await request(`${ANTHROPIC_BASE_URL}/messages`, {
+  const response = await request(`${apiOrigin()}/messages`, {
     method: 'POST',
     headers: {
-      ...anthropicHeaders(apiKey, hasFile(body)),
+      ...anthropicHeaders(apiKey),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
